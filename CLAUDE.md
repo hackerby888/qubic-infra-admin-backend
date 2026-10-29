@@ -43,7 +43,7 @@ This is a Node.js/TypeScript backend (ESM modules, `"type": "module"`) that mana
 ### Services (`src/services/`)
 
 - **NodeService** — core polling loop. Maintains two in-memory status maps (`_status` for system/registered nodes, `_statusCheckin` for checkin-discovered nodes). Polls Lite Nodes at `:41841/tick-info` and Bob Nodes at `:40420/status` every 1 second. Also runs `watchMainNode()` (alerts via email if main node falls >8 ticks behind) and `watchAndSaveSnapshot()` (SSH F8 keypress every 5 min per operator cron job setting).
-- **SSHService** — executes commands on remote servers via ssh2. Uses per-host execution locks. Screen sessions: `qubic` (Lite Node), `bob` (Bob Node). Handles deployment (download binary, write config, run in screen).
+- **SSHService** — executes commands on remote servers via ssh2. Uses per-host execution locks. Screen sessions: `qubic` (Lite Node), `bob` (Bob Node). Handles deployment (download binary, write config, run in screen). Bob config keys in `DEFAULT_BOB_CONFIG` stay kebab-case on purpose (core-bob ≤ v1.5.3 reads them literally, ≥ v1.5.6 normalizes to snake_case); values track upstream `docker/bob.json`.
 - **GithubService** — fetches release tags from GitHub for LiteNode and BobNode repos.
 - **MapService** — async IP geolocation queue using `@iplookup/country`. Caches results in MongoDB `server_ip_info`. Also polls `api.qubic.li/public/peers` every 10 min for the BM (backbone) node list.
 - **`services/logic/checkin.ts`** — queries MongoDB `checkins` collection with 15-min NodeCache. Checkins are self-reported by nodes (not SSH-polled).

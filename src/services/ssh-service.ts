@@ -28,13 +28,6 @@ namespace Utils {
             return overrideConfig;
         }
 
-        let haveAtLeastOneBobPeer = peers.some((p) => p.startsWith("bob:"));
-        if (haveAtLeastOneBobPeer) {
-            overrideConfig["trusted-entities"] = [
-                "QCTBOBEPDEZGBBCSOWGBYCAIZESDMEVRGLWVNBZAPBIZYEJFFZSPPIVGSCVL",
-            ];
-        }
-
         return overrideConfig;
     }
 }
@@ -42,24 +35,33 @@ namespace Utils {
 export namespace SSHService {
     export const LITE_SCREEN_NAME = "qubic";
     export const BOB_SCREEN_NAME = "bob";
+    // Values tracked against core-bob docker/bob.json (v1.5.19).
+    // Keys stay kebab-case on purpose: bob <= v1.5.3 reads them literally (no normalization),
+    // bob >= v1.5.6 lowercases and maps "-" to "_". Unknown keys are ignored by every version.
     export const DEFAULT_BOB_CONFIG = {
         // Format: bob:ip:port or BM:ip:port:0-0-0-0 where 0-0-0-0 is the passcode
         "p2p-node": [],
+        // >= v1.5.17: hybrid mode, pinned peers stay, free slots rotate from /random-peers
+        "allow-peer-discovery": true,
+        // >= v1.5.19: rotate out discovered peers that fail log requests
+        autoban: true,
         "request-cycle-ms": 100,
-        "request-logging-cycle-ms": 10,
-        "future-offset": 5,
+        "request-logging-cycle-ms": 100,
+        "future-offset": 10,
         "log-level": "info",
         "keydb-url": "tcp://127.0.0.1:6379",
         "run-server": true,
         "server-port": 21842,
+        "rpc-port": 40420,
         "arbitrator-identity":
             "AFZPUAIYVPNUYGJRQVLUKOPPVLHAZQTGLYAAUUNBXFTVTAMSBKQBLEIEPCVJ",
         "tick-storage-mode": "kvrocks",
         "kvrocks-url": "tcp://127.0.0.1:6666",
         "tx-storage-mode": "kvrocks",
-        tx_tick_to_live: 3000,
-        "max-thread": 6,
-        "spam-qu-threshold": 100,
+        tx_tick_to_live: 1000,
+        // 0 = hardware_concurrency
+        "max-thread": 0,
+        "spam-qu-threshold": 0,
     };
 
     let sshPortCache: { [key: string]: number } = {};

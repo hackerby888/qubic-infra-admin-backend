@@ -35,6 +35,7 @@ namespace NodeService {
         groupId: string;
         isPrivate?: boolean;
         isSavingSnapshot: boolean;
+        instructionSet?: string;
         p2pBanned?: boolean;
         p2pStreak?: number;
     }
@@ -434,6 +435,49 @@ namespace NodeService {
         }
     }
 
+    const INSTRUCTION_SET_REFRESH_MS = 30_000;
+    const _instructionSetCheckedAt: { [server: string]: number } = {};
+
+    async function refreshInstructionSet(server: string) {
+        const url = `http://${server}:${DEFAULT_LITE_NODE_HTTP_PORT}/instruction-set`;
+        try {
+            const response = await fetch(url, {
+                signal: AbortSignal.timeout(3000),
+            });
+            // Older nodes don't have this route
+            if (!response.ok && response.status !== 404) {
+                throw new Error(response.statusText);
+            }
+            const body = response.ok ? await response.text() : "";
+            const instructionSet =
+                body.match(/"instructionSet"\s*:\s*"(avx512|avx2)"/)?.[1] ?? "";
+
+            // Re-read after the await: the tick poller replaces node objects every second
+            const node = _status.liteServers[server];
+            if (node) {
+                node.instructionSet = instructionSet;
+            }
+        } catch {
+            // Ask again on the next poll
+            delete _instructionSetCheckedAt[server];
+        }
+    }
+
+    // A deploy or restart may swap the binary, so a node that missed a poll is asked as soon as it answers again.
+    function refreshDueInstructionSets(pollStartedAt: number) {
+        for (const [server, node] of Object.entries(_status.liteServers)) {
+            if (node.lastUpdated < pollStartedAt) {
+                delete _instructionSetCheckedAt[server];
+                continue;
+            }
+            const checkedAt = _instructionSetCheckedAt[server] ?? 0;
+            if (Date.now() - checkedAt >= INSTRUCTION_SET_REFRESH_MS) {
+                _instructionSetCheckedAt[server] = Date.now();
+                refreshInstructionSet(server);
+            }
+        }
+    }
+
     async function watchLiteNodes() {
         const handleFetchAndUpdate = async (
             statusObject: {
@@ -476,6 +520,7 @@ namespace NodeService {
                             oldTick !== tickInfo.tick
                                 ? Date.now()
                                 : serverObject?.lastTickChanged || -1,
+                        instructionSet: serverObject?.instructionSet ?? "",
                         p2pBanned: serverObject?.p2pBanned ?? false,
                         p2pStreak: serverObject?.p2pStreak ?? 0,
                     };
@@ -510,6 +555,7 @@ namespace NodeService {
                     servers.map((s) => s.server),
                     servers
                 );
+                refreshDueInstructionSets(startTime);
                 logger.info(
                     `Updated and fetched tick info for ${servers.length} Lite Nodes (System) in ${Date.now() - startTime}ms`
                 );
